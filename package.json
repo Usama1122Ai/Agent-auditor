@@ -1,0 +1,83 @@
+{
+  "name": "agent--auditor",
+  "displayName": "Agent Auditor",
+  "description": "Human-readable changelog for AI coding agents",
+  "version": "0.0.1",
+  "engines": {
+    "vscode": "^1.109.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "activationEvents": ["onStartupFinished"],
+  "main": "./out/extension.js",
+  "contributes": {
+    "commands": [
+      {
+        "command": "agentAuditor.showLog",
+        "title": "Agent Auditor: Show Change Log"
+      },
+      {
+        "command": "agentAuditor.startSession",
+        "title": "Agent Auditor: Start Tracking Session"
+      }
+    ],
+    "views": {
+      "explorer": [{
+        "id": "agentAuditorView",
+        "name": "Agent Auditor"
+      }]
+    },
+    "configuration": {
+      "title": "Agent Auditor",
+      "properties": {
+        "agentAuditor.apiKey": {
+          "type": "string",
+          "default": "",
+          "description": "Anthropic API key for AI summarization. Get one at console.anthropic.com",
+          "order": 1
+        },
+        "agentAuditor.watchPatterns": {
+          "type": "array",
+          "default": ["**/*.{ts,tsx,js,jsx,py,go,rs}"],
+          "description": "Glob patterns for files to watch",
+          "order": 2
+        },
+        "agentAuditor.autoAnalyze": {
+          "type": "boolean",
+          "default": true,
+          "description": "Automatically analyze changes with AI (uses API credits)",
+          "order": 3
+        },
+        "agentAuditor.riskAlerts": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show VS Code notification when a high-risk change is detected",
+          "order": 4
+        }
+      }
+    }
+  },
+  "scripts": {
+    "vscode:prepublish": "npm run compile",
+    "compile": "tsc -p ./",
+    "watch": "tsc -watch -p ./",
+    "pretest": "npm run compile && npm run lint",
+    "lint": "eslint src",
+    "test": "vscode-test"
+  },
+  "devDependencies": {
+    "@types/mocha": "^10.0.10",
+    "@types/node": "22.x",
+    "@types/vscode": "^1.109.0",
+    "@vscode/test-cli": "^0.0.12",
+    "@vscode/test-electron": "^2.5.2",
+    "eslint": "^9.39.3",
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.56.1"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^0.78.0",
+    "simple-git": "^3.32.3"
+  }
+}

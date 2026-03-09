@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Agent Auditor</title>
+<style>
+  :root {
+    --bg: var(--vscode-editor-background);
+    --fg: var(--vscode-editor-foreground);
+    --border: var(--vscode-panel-border);
+    --safe: #4ade80;
+    --caution: #fbbf24;
+    --review: #f87171;
+    --accent: var(--vscode-textLink-foreground);
+    --surface: var(--vscode-sideBar-background);
+    --muted: var(--vscode-descriptionForeground);
+    --added: rgba(74, 222, 128, 0.1);
+    --removed: rgba(248, 113, 113, 0.1);
+    font-family: var(--vscode-font-family);
+    font-size: var(--vscode-font-size);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--bg); color: var(--fg); padding: 16px; }
+
+  .header {
+    display: flex; align-items: center; justify-content: space-between;
+    margin-bottom: 20px; padding-bottom: 12px;
+    border-bottom: 1px solid var(--border);
+  }
+  .header h1 { font-size: 14px; font-weight: 600; opacity: 0.9; }
+  .stats { display: flex; gap: 12px; font-size: 11px; color: var(--muted); }
+
+  .context-bar { display: flex; gap: 8px; margin-bottom: 16px; }
+  .context-bar input {
+    flex: 1; background: var(--surface); border: 1px solid var(--border);
+    color: var(--fg); padding: 6px 10px; border-radius: 4px; font-size: 12px;
+    outline: none;
+  }
+  .context-bar input:focus { border-color: var(--accent); }
+  .btn {
+    background: var(--accent); color: var(--vscode-button-foreground, #fff);
+    border: none; padding: 6px 12px; border-radius: 4px; cursor: pointer;
+    font-size: 11px; white-space: nowrap;
+  }
+  .btn-ghost {
+    background: transparent; color: var(--muted);
+    border: 1px solid var(--border); padding: 6px 12px; border-radius: 4px;
+    cursor: pointer; font-size: 11px;
+  }
+
+  .empty {
+    text-align: center; padding: 60px 20px; color: var(--muted);
+  }
+  .empty-icon { font-size: 32px; margin-bottom: 12px; }
+  .empty p { font-size: 12px; line-height: 1.6; }
+
+  .timeline { display: flex; flex-direction: column; gap: 8px; }
+
+  .change-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    overflow: hidden;
+    transition: border-color 0.15s;
+  }
+  .change-card:hover { border-color: var(--accent); }
+
+  .card-header {
+    display: flex; align-items: flex-start; gap: 10px;
+    padding: 12px 14px; cursor: pointer; user-select: none;
+  }
+
+  .risk-dot {
+    width: 8px; height: 8px; border-radius: 50%;
+    flex-shrink: 0; margin-top: 5px;
+  }
+  .risk-safe { background: var(--safe); box-shadow: 0 0 6px var(--safe); }
+  .risk-caution { background: var(--caution); box-shadow: 0 0 6px var(--caution); }
+  .risk-review { background: var(--review); box-shadow: 0 0 6px var(--review); animation: pulse 2s infinite; }
+
+  @keyframes pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.4; }
+  }
+
+  .card-main { flex: 1; min-width: 0; }
+  .card-file {
+    font-family: var(--vscode-editor-font-family); font-size: 11px;
+    color: var(--muted); margin-bottom: 3px;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .card-oneliner { font-size: 12px; font-weight: 500; line-height: 1.4; }
+  .analyzing { color: var(--muted); font-style: italic; font-size: 11px; }
+
+  .card-meta {
+    display: flex; gap: 6px; align-items: center; margin-top: 5px; flex-wrap: wrap;
+  }
+  .chip { font-size: 10px; padding: 1px 6px; border-radius: 3px; background: rgba(255,255,255,0.05); color: var(--muted); }
+  .chip-added { color: var(--safe); background: rgba(74, 222, 128, 0.1); }
+  .chip-removed { color: var(--review); background: rgba(248, 113, 113, 0.1); }
+  .chip-risk-safe { color: var(--safe); background: rgba(74, 222, 128, 0.1); }
+  .chip-risk-caution { color: var(--caution); background: rgba(251, 191, 36, 0.1); }
+  .chip-risk-review { color: var(--review); background: rgba(248, 113, 113, 0.1); }
+
+  .chevron { color: var(--muted); font-size: 10px; transition: transform 0.2s; flex-shrink: 0; margin-top: 2px; }
+  .expanded .chevron { transform: rotate(90deg); }
+
+  .card-body { display: none; border-top: 1px solid var(--border); padding: 14px; }
+  .expanded .card-body { display: block; }
+
+  .detail-section { margin-bottom: 14px; }
+  .detail-section:last-child { margin-bottom: 0; }
+  .detail-label { font-size: 10px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); margin-bottom: 5px; }
+  .detail-text { font-size: 12px; line-height: 1.6; }
+
+  .side-effects { display: flex; flex-direction: column; gap: 4px; }
+  .side-effect { display: flex; gap: 8px; align-items: flex-start; font-size: 12px; line-height: 1.5; }
+  .side-effect::before { content: '⚠'; font-size: 10px; color: var(--caution); flex-shrink: 0; margin-top: 2px; }
+
+  .diff-block { background: var(--bg); border: 1px solid var(--border); border-radius: 4px; overflow: hidden; }
+  .diff-line { font-family: var(--vscode-editor-font-family); font-size: 11px; padding: 1px 10px; white-space: pre; line-height: 1.5; }
+  .diff-add { background: var(--added); color: var(--safe); }
+  .diff-remove { background: var(--removed); color: var(--review); }
+  .diff-meta { color: var(--muted); }
+
+  .report-box {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 6px; padding: 14px; margin-top: 16px;
+    font-size: 12px; line-height: 1.7;
+  }
+  .report-label { font-size: 10px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--accent); margin-bottom: 8px; }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <h1>⬡ Agent Auditor</h1>
+  <div class="stats" id="stats">0 changes · 0 files</div>
+</div>
+
+<div class="context-bar">
+  <input id="contextInput" placeholder="What did you ask the agent to do? (optional context)" />
+  <button class="btn-ghost" onclick="generateReport()">Report</button>
+</div>
+
+<div id="empty" class="empty">
+  <div class="empty-icon">◎</div>
+  <p>No changes captured yet.<br>Make edits to your project files<br>and they'll appear here automatically.</p>
+</div>
+
+<div class="timeline" id="timeline"></div>
+<div id="reportSection"></div>
+
+<script>
+  const vscode = acquireVsCodeApi();
+  const events = new Map();
+  let changeCount = 0;
+  let fileSet = new Set();
+
+  window.addEventListener('message', e => {
+    const msg = e.data;
+    if (msg.type === 'newChange') addChangeCard(msg.event);
+    if (msg.type === 'updateChange') updateCard(msg.eventId, msg.summary);
+    if (msg.type === 'report') showReport(msg.content);
+  });
+
+  function addChangeCard(event) {
+    document.getElementById('empty').style.display = 'none';
+    changeCount++;
+    fileSet.add(event.relativePath);
+    updateStats();
+    events.set(event.id, event);
+
+    const card = document.createElement('div');
+    card.className = 'change-card';
+    card.id = 'card-' + event.id;
+    card.innerHTML = renderCard(event);
+
+    const timeline = document.getElementById('timeline');
+    timeline.insertBefore(card, timeline.firstChild);
+
+    card.querySelector('.card-header').addEventListener('click', () => {
+      card.classList.toggle('expanded');
+    });
+  }
+
+  function renderCard(event) {
+    const diff = event.diff ?? '';
+    const lines = diff.split('\n').slice(0, 40).map(line => {
+      if (line.startsWith('+') && !line.startsWith('+++'))
+        return '<div class="diff-line diff-add">' + escHtml(line) + '</div>';
+      if (line.startsWith('-') && !line.startsWith('---'))
+        return '<div class="diff-line diff-remove">' + escHtml(line) + '</div>';
+      if (line.startsWith('@@'))
+        return '<div class="diff-line diff-meta">' + escHtml(line) + '</div>';
+      return '';
+    }).filter(Boolean).join('');
+
+    const risk = event.summary?.riskLevel ?? 'caution';
+    const oneLiner = event.analyzing
+      ? '<span class="analyzing">Analyzing...</span>'
+      : (event.summary?.oneLiner ?? 'Untitled change');
+
+    return `
+      <div class="card-header">
+        <div class="risk-dot risk-${risk}"></div>
+        <div class="card-main">
+          <div class="card-file">${escHtml(event.relativePath ?? '')}</div>
+          <div class="card-oneliner" id="oneliner-${event.id}">${oneLiner}</div>
+          <div class="card-meta" id="meta-${event.id}">
+            <span class="chip chip-added">+${event.linesAdded}</span>
+            <span class="chip chip-removed">-${event.linesRemoved}</span>
+            <span class="chip chip-risk-${risk}">${risk}</span>
+            <span class="chip">${formatTime(event.timestamp)}</span>
+          </div>
+        </div>
+        <div class="chevron">▶</div>
+      </div>
+      <div class="card-body">
+        <div class="detail-section" id="details-${event.id}">
+          ${event.analyzing ? '<div class="analyzing">LLM analysis in progress...</div>' : renderDetails(event.summary)}
+        </div>
+        <div class="detail-section">
+          <div class="detail-label">Diff</div>
+          <div class="diff-block">${lines || '<div class="diff-line diff-meta">No diff available</div>'}</div>
+        </div>
+      </div>
+    `;
+  }
+
+  function renderDetails(summary) {
+    if (!summary) return '';
+    const effects = summary.sideEffects?.length
+      ? summary.sideEffects.map(s => `<div class="side-effect">${escHtml(s)}</div>`).join('')
+      : '<div style="color:var(--muted);font-size:12px">None detected</div>';
+
+    return `
+      <div class="detail-label">What changed</div>
+      <div class="detail-text" style="margin-bottom:12px">${escHtml(summary.whatChanged ?? '')}</div>
+      <div class="detail-label">Likely cause</div>
+      <div class="detail-text" style="margin-bottom:12px">${escHtml(summary.likelyCause ?? '')}</div>
+      <div class="detail-label">Side effects</div>
+      <div class="side-effects">${effects}</div>
+    `;
+  }
+
+  function updateCard(eventId, summary) {
+    const ol = document.getElementById('oneliner-' + eventId);
+    if (ol) ol.innerHTML = escHtml(summary.oneLiner);
+
+    const details = document.getElementById('details-' + eventId);
+    if (details) details.innerHTML = renderDetails(summary);
+
+    const card = document.getElementById('card-' + eventId);
+    if (card) {
+      const dot = card.querySelector('.risk-dot');
+      if (dot) dot.className = 'risk-dot risk-' + summary.riskLevel;
+    }
+  }
+
+  function generateReport() {
+    const context = document.getElementById('contextInput').value;
+    vscode.postMessage({ type: 'generateReport', context });
+  }
+
+  function showReport(content) {
+    const sec = document.getElementById('reportSection');
+    sec.innerHTML = `
+      <div class="report-box">
+        <div class="report-label">Session Summary</div>
+        ${escHtml(content)}
+      </div>
+    `;
+  }
+
+  function updateStats() {
+    document.getElementById('stats').textContent =
+      `${changeCount} changes · ${fileSet.size} files`;
+  }
+
+  function formatTime(ts) {
+    if (!ts) return '';
+    const d = new Date(ts);
+    return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  }
+
+  function escHtml(str) {
+    return String(str ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  }
+</script>
+</body>
+</html>
